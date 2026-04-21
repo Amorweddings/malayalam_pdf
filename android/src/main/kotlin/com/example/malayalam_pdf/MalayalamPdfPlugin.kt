@@ -5,12 +5,9 @@ import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
 import android.os.Handler
 import android.os.Looper
-import android.os.ParcelFileDescriptor
-import android.print.PageRange
-import android.print.PrintAttributes
-import android.print.PrintDocumentAdapter
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.View
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -25,6 +22,7 @@ class MalayalamPdfPlugin : FlutterPlugin, MethodCallHandler {
     companion object {
         init {
             System.loadLibrary("malayalam_pdf")
+            WebView.enableSlowWholeDocumentDraw()
         }
     }
 
@@ -66,7 +64,10 @@ class MalayalamPdfPlugin : FlutterPlugin, MethodCallHandler {
             
             webView.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
-                    createPdfFromWebView(view, result)
+                    // Give a small delay for the layout engine to settle
+                    view.postDelayed({
+                        createPdfFromWebView(view, result)
+                    }, 500)
                 }
             }
             
@@ -87,33 +88,57 @@ class MalayalamPdfPlugin : FlutterPlugin, MethodCallHandler {
     }
 
     private fun createPdfFromWebView(webView: WebView, result: Result) {
-        val printAdapter = webView.createPrintDocumentAdapter("MalayalamPDF")
-        val printAttributes = PrintAttributes.Builder()
-            .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-            .setResolution(PrintAttributes.Resolution("pdf", "pdf", 600, 600))
-            .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-            .build()
-            
-        val pdfFile = File(context?.cacheDir, "output_${System.currentTimeMillis()}.pdf")
-        val pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE)
+        val ctx = context ?: return
         
-        printAdapter.onLayout(null, printAttributes, null, object : PrintDocumentAdapter.LayoutResultCallback() {
-            override fun onLayoutFinished(info: android.print.PrintDocumentInfo?, changed: Boolean) {
-                printAdapter.onWrite(arrayOf(PageRange.ALL_PAGES), pfd, null, object : PrintDocumentAdapter.WriteResultCallback() {
-                    override fun onWriteFinished(pages: Array<out PageRange>?) {
-                        val bytes = pdfFile.readBytes()
-                        result.success(bytes)
-                        pfd.close()
-                        pdfFile.delete()
-                    }
-                    
-                    override fun onWriteFailed(error: CharSequence?) {
-                        result.error("PDF_FAILED", error?.toString() ?: "Unknown error", null)
-                        pfd.close()
-                    }
-                })
+        try {
+            // A4 dimensions in points (1/72 inch)
+            val pageWidth = 595
+            val pageHeight = 842
+            
+            val document = PdfDocument()
+            
+            // Force measure
+            webView.measure(
+                View.MeasureSpec.makeMeasureSpec(pageWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            webView.layout(0, 0, webView.measuredWidth, webView.measuredHeight)
+
+            // Measure the content
+            val density = ctx.resources.displayMetrics.density
+            val contentWidth = if (webView.measuredWidth > 0) webView.measuredWidth else pageWidth
+            val contentHeight = (webView.contentHeight * density).toInt()
+            
+            if (contentWidth <= 0 || contentHeight <= 0) {
+                result.error("PDF_ERROR", "WebView dimensions are invalid", null)
+                return
             }
-        }, null)
+            
+            val scale = pageWidth.toFloat() / contentWidth.toFloat()
+            val pageHeightInContentPixels = (pageHeight / scale)
+            
+            val totalPages = Math.ceil((contentHeight / pageHeightInContentPixels).toDouble()).toInt()
+            
+            for (i in 0 until totalPages) {
+                val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, i + 1).create()
+                val page = document.startPage(pageInfo)
+                val canvas = page.canvas
+                
+                canvas.scale(scale, scale)
+                canvas.translate(0f, -(i * pageHeightInContentPixels))
+                
+                webView.draw(canvas)
+                document.finishPage(page)
+            }
+            
+            val outputStream = ByteArrayOutputStream()
+            document.writeTo(outputStream)
+            document.close()
+            
+            result.success(outputStream.toByteArray())
+        } catch (e: Exception) {
+            result.error("PDF_ERROR", e.message ?: "Failed to generate PDF", null)
+        }
     }
 
     private fun generateMalayalamPdf(text: String): ByteArray {
