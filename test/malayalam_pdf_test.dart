@@ -13,7 +13,10 @@ class MockMalayalamPdfPlatform
   Future<String?> getPlatformVersion() => Future.value('42');
 
   @override
-  Future<Uint8List?> generate(String text) => Future.value(Uint8List(0));
+  Future<Uint8List?> generate(String text, PdfOptions options) => Future.value(Uint8List(0));
+
+  @override
+  Future<Uint8List?> generateFromHtml(String html, PdfOptions options) => Future.value(Uint8List(0));
 }
 
 void main() {

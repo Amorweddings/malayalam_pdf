@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'malayalam_pdf_method_channel.dart';
+import 'malayalam_pdf_types.dart';
 
 abstract class MalayalamPdfPlatform extends PlatformInterface {
   /// Constructs a MalayalamPdfPlatform.
@@ -28,11 +29,11 @@ abstract class MalayalamPdfPlatform extends PlatformInterface {
     throw UnimplementedError('platformVersion() has not been implemented.');
   }
 
-  Future<Uint8List?> generate(String text) {
+  Future<Uint8List?> generate(String text, PdfOptions options) {
     throw UnimplementedError('generate() has not been implemented.');
   }
 
-  Future<Uint8List?> generateFromHtml(String html) {
+  Future<Uint8List?> generateFromHtml(String html, PdfOptions options) {
     throw UnimplementedError('generateFromHtml() has not been implemented.');
   }
 }

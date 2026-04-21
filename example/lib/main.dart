@@ -22,6 +22,10 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   String _platformVersion = 'Unknown';
   final _malayalamPdfPlugin = MalayalamPdf();
+  
+  double _margin = 20.0;
+  String _pageSize = 'A4';
+  final TextEditingController _textController = TextEditingController(text: "നമസ്കാരം, ഇത് മലയാളം PDF പരീക്ഷണമാണ്.");
 
   @override
   void initState() {
@@ -29,143 +33,178 @@ class _MyAppState extends State<MyApp> {
     initPlatformState();
   }
 
-  // Platform messages are asynchronous, so we initialize in an async method.
   Future<void> initPlatformState() async {
     String platformVersion;
-    // Platform messages may fail, so we use a try/catch PlatformException.
-    // We also handle the message potentially returning null.
     try {
-      platformVersion =
-          await _malayalamPdfPlugin.getPlatformVersion() ?? 'Unknown platform version';
+      platformVersion = await _malayalamPdfPlugin.getPlatformVersion() ?? 'Unknown';
     } on PlatformException {
       platformVersion = 'Failed to get platform version.';
     }
-
-    // If the widget was removed from the tree while the asynchronous platform
-    // message was in flight, we want to discard the reply rather than calling
-    // setState to update our non-existent appearance.
     if (!mounted) return;
-
     setState(() {
       _platformVersion = platformVersion;
     });
   }
 
+  Future<void> _handleGenerate(bool fromHtml) async {
+    try {
+      Uint8List? pdfBytes;
+      final options = PdfOptions(
+        marginLeft: _margin,
+        marginTop: _margin,
+        marginRight: _margin,
+        marginBottom: _margin,
+        pageSize: _pageSize,
+      );
+
+      if (fromHtml) {
+        final htmlContent = """
+          <div style='text-align: center; border-bottom: 2px solid #2e7d32; padding-bottom: 10px;'>
+            <h1 style='color: #2e7d32; font-size: 28px;'>മലയാളം റിപ്പോർട്ട്</h1>
+            <p style='color: #666;'>തീയതി: ${DateTime.now().toString().split(' ')[0]}</p>
+          </div>
+          <p style='font-size: 18px; line-height: 1.6;'>${_textController.text}</p>
+          <div style='background-color: #f9f9f9; padding: 15px; border-radius: 8px; border: 1px solid #eee;'>
+            <h3 style='margin-top: 0;'>കൂട്ടക്ഷരങ്ങൾ (Conjuncts)</h3>
+            <p>ക്ക, ങ്ങ, ച്ച, ഞ്ഞ, ട്ട, ണ്ണ, ത്ത, ന്ന, പ്പ, മ്മ</p>
+          </div>
+          <table style='margin-top: 20px;'>
+            <tr style='background-color: #2e7d32; color: white;'>
+              <th style='padding: 10px;'>വിഭാഗം</th>
+              <th style='padding: 10px;'>ഉദാഹരണം</th>
+            </tr>
+            <tr>
+              <td>സ്വരചിഹ്നങ്ങൾ</td>
+              <td>കാ, കി, കീ, കു, കൂ, കൃ</td>
+            </tr>
+            <tr>
+              <td>ചില്ലക്ഷരങ്ങൾ</td>
+              <td>ൺ, ൻ, ർ, ൽ, ൾ</td>
+            </tr>
+          </table>
+          <p style='font-style: italic; color: #888; margin-top: 30px;'>ഈ PDF പ്രൊഫഷണൽ ഗ്രേഡ് മലയാളം പ്ലഗിൻ ഉപയോഗിച്ച് നിർമ്മിച്ചതാണ്.</p>
+        """;
+        pdfBytes = await _malayalamPdfPlugin.generateFromHtml(html: htmlContent, options: options);
+      } else {
+        pdfBytes = await _malayalamPdfPlugin.generate(text: _textController.text, options: options);
+      }
+
+      if (pdfBytes != null) {
+        final directory = await getTemporaryDirectory();
+        final file = File('${directory.path}/malayalam_output.pdf');
+        await file.writeAsBytes(pdfBytes);
+        await Share.shareXFiles([XFile(file.path)], text: 'Malayalam PDF Output');
+      }
+    } catch (e) {
+      debugPrint("Error: $e");
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      theme: ThemeData(
+        primarySwatch: Colors.green,
+        useMaterial3: true,
+      ),
       home: Scaffold(
         appBar: AppBar(
-          title: const Text('Malayalam PDF Example'),
+          title: const Text('Malayalam PDF Pro'),
+          elevation: 2,
         ),
-        body: Builder(
-          builder: (context) => Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text('Running on: $_platformVersion\n'),
-                const SizedBox(height: 20),
-                ElevatedButton(
-                  onPressed: () async {
-                    const stressTestText = """
-🧪 Malayalam Ultimate Stress Test 🔥
-
-1. ചില്ലക്ഷരങ്ങൾ:
-ൺ, ൻ, ർ, ൽ, ൾ, ക്
-
-2. സ്വരചിഹ്നങ്ങൾ ('ക'):
-കാ, കി, കീ, കു, കൂ, കൃ, കെ, കേ, കൈ, കൊ, കോ, കൗ, കം, കഃ
-
-3. ഒരേ അക്ഷരങ്ങൾ ചേർന്ന കൂട്ടക്ഷരങ്ങൾ:
-ക്ക, ങ്ങ, ച്ച, ഞ്ഞ, ട്ട, ണ്ണ, ത്ത, ന്ന, പ്പ, മ്മ, യ്യ, ല്ല, വ്വ, ശ്ശ, സ്സ, ള്ള, റ്റ
-
-4. വ്യത്യസ്ത അക്ഷരങ്ങൾ ചേർന്ന പ്രധാന കൂട്ടക്ഷരങ്ങൾ:
-ങ്ക, ഞ്ച, ണ്ട, ന്ത, മ്പ, ന്റ, ക്ഷ, ക്ത, ഗ്ദ, ഗ്ധ, ങ്ക, ച്ചി, ഞ്ജ, ട്ട, ണ്ണ, ത്ഥ, ദ്ദ, ദ്ധ, ന്ധ, പ്ത, ബ്ദ, ബ്ധ, മ്പ, സ്ല, ശ്ച, ശ്ല, ഷ്ട, ഷ്ണ, സ്ത, സ്ഥ, സ്ന, സ്പ, സ്മ, സ്വ, ഹ്ന, ഹ്മ, ഹ്ല, ഹ്വ
-
-5. 'യ' ചേർന്ന രൂപങ്ങൾ (യ-രൂപം):
-ക്യ, ഖ്യ, ഗ്യ, ഘ്യ, ച്യ, ജ്യ, ട്യ, ണ്യ, ത്യ, ദ്യ, ധ്യ, ന്യ, പ്യ, ബ്യ, മ്യ, ല്യ, വ്യ, ശ്യ, ഷ്യ, സ്യ, ഹ്യ, ള്യ
-
-6. 'ര' ചേർന്ന രൂപങ്ങൾ (ര-രൂപം):
-ക്ര, ഗ്ര, പ്ര, ബ്ര, മ്ര, സ്ര, ഹ്ര, ക്ര, ട്ര, പ്ര
-
-7. 'ല' ചേർന്ന രൂപങ്ങൾ (ല-രൂപം):
-ക്ല, ഗ്ല, പ്ല, ബ്ല, സ്ല
-
-8. 'വ' ചേർന്ന രൂപങ്ങൾ (വ-രൂപം):
-ക്വ, ഗ്വ, ത്വ, ദ്വ, ധ്വ, ന്വ, പ്വ, സ്വ, ഹ്വ
-
-9. മറ്റു പ്രധാനപ്പെട്ടവ:
-ക്സ, പ്സ, സ്ക, സ്ഫ, ല്പ, ല്ഭ, ൽക്ക, ൽപ, ൾക്ക, ൾപ്പ
-
-10. Mixed Test:
-കേരളം is awesome — مرحبا بكم في Kerala — ഞങ്ങൾ coding ചെയ്യുന്നു!
-""";
-
-                    final pdfBytes = await _malayalamPdfPlugin.generate(
-                      text: stressTestText,
-                    );
-                    if (pdfBytes != null) {
-                      debugPrint("PDF Generated! Size: ${pdfBytes.length} bytes");
-                      
-                      final directory = await getTemporaryDirectory();
-                      final file = File('${directory.path}/malayalam_stress_test.pdf');
-                      await file.writeAsBytes(pdfBytes);
-                      
-                      await Share.shareXFiles([XFile(file.path)], text: 'Malayalam Stress Test');
-
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text("Stress Test PDF Open")),
-                        );
-                      }
-                    }
-                  },
-                  child: const Text("Generate Malayalam PDF"),
+        body: ListView(
+          padding: const EdgeInsets.all(16.0),
+          children: [
+            Card(
+              elevation: 4,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text("Input Text", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _textController,
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        hintText: "മലയാളത്തിൽ ടൈപ്പ് ചെയ്യുക...",
+                      ),
+                    ),
+                  ],
                 ),
-                ElevatedButton(
-                onPressed: () async {
-                  const htmlContent = """
-                  <h1 style='color: #2e7d32;'>മലയാളം HTML-to-PDF</h1>
-                  <p>ഇത് <b>HTML</b> ഉപയോഗിച്ച് നിർമ്മിച്ചതാണ്.</p>
-                  <table border='1' style='width: 100%; border-collapse: collapse;'>
-                    <tr style='background-color: #f1f1f1;'>
-                      <th>അക്ഷരം</th>
-                      <th>വിവരണം</th>
-                    </tr>
-                    <tr>
-                      <td>ക്ക</td>
-                      <td>Double Consonant</td>
-                    </tr>
-                    <tr>
-                      <td>ക്ഷ</td>
-                      <td>Conjunct</td>
-                    </tr>
-                  </table>
-                  <p style='margin-top: 20px;'>ഇവിടെ Copy/Paste കൃത്യമായി വർക്ക് ചെയ്യും! 'കേരളം' എന്ന് കോപ്പി ചെയ്ത് നോക്കൂ.</p>
-                  """;
-
-                  final pdfBytes = await _malayalamPdfPlugin.generateFromHtml(
-                    html: htmlContent,
-                  );
-                  if (pdfBytes != null) {
-                    final directory = await getTemporaryDirectory();
-                    final file = File('${directory.path}/malayalam_html_test.pdf');
-                    await file.writeAsBytes(pdfBytes);
-                    await Share.shareXFiles([XFile(file.path)], text: 'Malayalam HTML PDF');
-                  }
-                },
-                child: const Text("Generate from HTML (Copy/Paste OK)"),
               ),
-              const Padding(
-                  padding: EdgeInsets.all(16.0),
-                  child: Text(
-                    "Text: നമസ്കാരം, ഇത് മലയാളം PDF ആണ്.",
-                    style: TextStyle(fontSize: 16),
+            ),
+            const SizedBox(height: 16),
+            Card(
+              elevation: 2,
+              child: Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text("Layout Options", style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Text("Margin: "),
+                        Expanded(
+                          child: Slider(
+                            value: _margin,
+                            min: 0,
+                            max: 100,
+                            onChanged: (val) => setState(() => _margin = val),
+                          ),
+                        ),
+                        Text("${_margin.toInt()} pt"),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        const Text("Page Size: "),
+                        const SizedBox(width: 16),
+                        DropdownButton<String>(
+                          value: _pageSize,
+                          items: ['A4', 'Letter'].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+                          onChanged: (val) => setState(() => _pageSize = val!),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _handleGenerate(false),
+                    icon: const Icon(Icons.text_fields),
+                    label: const Text("Simple PDF"),
+                    style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16)),
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _handleGenerate(true),
+                    icon: const Icon(Icons.html),
+                    label: const Text("HTML PDF"),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16)
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
+            const SizedBox(height: 32),
+            Center(child: Text("Platform: $_platformVersion", style: const TextStyle(color: Colors.grey))),
+          ],
         ),
       ),
     );

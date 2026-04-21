@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'malayalam_pdf_platform_interface.dart';
+import 'malayalam_pdf_types.dart';
 
 /// An implementation of [MalayalamPdfPlatform] that uses method channels.
 class MethodChannelMalayalamPdf extends MalayalamPdfPlatform {
@@ -16,14 +17,20 @@ class MethodChannelMalayalamPdf extends MalayalamPdfPlatform {
   }
 
   @override
-  Future<Uint8List?> generate(String text) async {
-    final pdfBytes = await methodChannel.invokeMethod<Uint8List>('generate', {'text': text});
+  Future<Uint8List?> generate(String text, PdfOptions options) async {
+    final pdfBytes = await methodChannel.invokeMethod<Uint8List>('generate', {
+      'text': text,
+      ...options.toMap(),
+    });
     return pdfBytes;
   }
 
   @override
-  Future<Uint8List?> generateFromHtml(String html) async {
-    final pdfBytes = await methodChannel.invokeMethod<Uint8List>('generateFromHtml', {'html': html});
+  Future<Uint8List?> generateFromHtml(String html, PdfOptions options) async {
+    final pdfBytes = await methodChannel.invokeMethod<Uint8List>('generateFromHtml', {
+      'html': html,
+      ...options.toMap(),
+    });
     return pdfBytes;
   }
 }

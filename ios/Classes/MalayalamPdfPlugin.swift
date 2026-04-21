@@ -19,7 +19,7 @@ public class MalayalamPdfPlugin: NSObject, FlutterPlugin {
         result(FlutterError(code: "INVALID_ARGS", message: "Text is missing", details: nil))
         return
       }
-      let pdfData = generateMalayalamPdf(text: text)
+      let pdfData = generateMalayalamPdf(text: text, options: args)
       result(FlutterStandardTypedData(bytes: pdfData))
     case "generateFromHtml":
       guard let args = call.arguments as? [String: Any],
@@ -27,37 +27,60 @@ public class MalayalamPdfPlugin: NSObject, FlutterPlugin {
         result(FlutterError(code: "INVALID_ARGS", message: "HTML is missing", details: nil))
         return
       }
-      generateFromHtml(html: html, result: result)
+      generateFromHtml(html: html, options: args, result: result)
     default:
       result(FlutterMethodNotImplemented)
     }
   }
 
-  private func generateMalayalamPdf(text: String) -> Data {
+  private func generateMalayalamPdf(text: String, options: [String: Any]) -> Data {
+    let pageSizeStr = options["pageSize"] as? String ?? "A4"
+    var pageWidth = 595.2
+    var pageHeight = 841.8
+
+    if pageSizeStr == "Letter" {
+      pageWidth = 612.0
+      pageHeight = 792.0
+    }
+
     let format = UIGraphicsPDFRendererFormat()
-    let pageWidth = 595.2
-    let pageHeight = 841.8
     let renderer = UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: pageWidth, height: pageHeight), format: format)
     
+    let marginLeft = CGFloat(options["marginLeft"] as? Double ?? 50.0)
+    let marginTop = CGFloat(options["marginTop"] as? Double ?? 50.0)
+    let marginRight = CGFloat(options["marginRight"] as? Double ?? 50.0)
+
     let data = renderer.pdfData { (context) in
       context.beginPage()
       let attributes: [NSAttributedString.Key: Any] = [
         .font: UIFont.systemFont(ofSize: 18)
       ]
       let attributedString = NSAttributedString(string: text, attributes: attributes)
-      attributedString.draw(at: CGPoint(x: 50, y: 50))
+      let rect = CGRect(x: marginLeft, y: marginTop, width: CGFloat(pageWidth) - marginLeft - marginRight, height: CGFloat(pageHeight) - marginTop)
+      attributedString.draw(in: rect)
     }
     return data
   }
 
-  private func generateFromHtml(html: String, result: @escaping FlutterResult) {
+  private func generateFromHtml(html: String, options: [String: Any], result: @escaping FlutterResult) {
     let webView = WKWebView()
-    
+    let marginLeft = options["marginLeft"] as? Double ?? 20.0
+    let marginTop = options["marginTop"] as? Double ?? 20.0
+    let marginRight = options["marginRight"] as? Double ?? 20.0
+    let marginBottom = options["marginBottom"] as? Double ?? 20.0
+
     let styledHtml = """
     <html>
     <head>
     <style>
-    body { font-family: -apple-system, sans-serif; font-size: 16px; padding: 20px; }
+    body { 
+        font-family: -apple-system, sans-serif; 
+        font-size: 16px; 
+        padding: \(marginTop)px \(marginRight)px \(marginBottom)px \(marginLeft)px;
+        margin: 0;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
     </style>
     </head>
     <body>\(html)</body>
